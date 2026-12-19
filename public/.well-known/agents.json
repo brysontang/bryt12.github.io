@@ -78,7 +78,7 @@
     "markdown": {
       "url": "https://brysontang.com/index.md",
       "protocol": "Markdown content negotiation",
-      "description": "Every page has a markdown version. Send Accept: text/markdown, or add .md to the path (/index.md, /lab.md, /resume.md, /guestbook.md, /poll.md)."
+      "description": "Every page has a markdown version. Send Accept: text/markdown, or add .md to the path (/index.md, /lab.md, /resume.md, /guestbook.md, /poll.md, /netchatter.md)."
     },
     "guestbook": {
       "url": "https://brysontang.com/guestbook.md",
@@ -113,7 +113,8 @@
     "robots": "https://brysontang.com/robots.txt",
     "llms_txt": "https://brysontang.com/llms.txt",
     "feed": null,
-    "markdown": "https://brysontang.com/index.md"
+    "markdown": "https://brysontang.com/index.md",
+    "glossary": "https://brysontang.com/netchatter.md"
   },
   "policies": {
     "ai_training": "permitted_with_attribution",

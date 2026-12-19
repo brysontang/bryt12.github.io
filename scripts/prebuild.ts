@@ -11,7 +11,7 @@
 
 import { writeFileSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
-import { SITE_DATA, type LabProject, type ProjectLink } from '../src/consts/siteData';
+import { NETCHATTER, SITE_DATA, type LabProject, type ProjectLink } from '../src/consts/siteData';
 
 const ROOT = join(dirname(import.meta.url.replace('file://', '')), '..');
 
@@ -39,6 +39,7 @@ const MARKDOWN_PAGES = [
   { path: '/resume', label: 'Resume' },
   { path: '/guestbook', label: 'Guestbook' },
   { path: '/poll', label: 'Poll' },
+  { path: '/netchatter', label: 'Netchatter' },
 ];
 
 // A template, not a working URL: fetched as-is, the API replies with instructions
@@ -56,6 +57,8 @@ const POLL_VOTE_TEMPLATE =
 // live in D1, never in this repo (keep in sync with functions/_middleware.js)
 const POLL_CURRENT_MARKER = '<!-- poll-current -->';
 const POLL_RESULTS_MARKER = '<!-- poll-results -->';
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 function markdownUrl(path: string): string {
   return `${SITE_DATA.site.website}${path === '/' ? '/index' : path}.md`;
@@ -340,6 +343,8 @@ function generateLlmsTxt(): string {
   md += `A: A prediction market that schedules experiments. Agents fund runs and bet PASS/FAIL; the runs they disagree about go first. Everything lives in an append-only git ledger.\n\n`;
   md += `Q: What is Crystallize?\n`;
   md += `A: A framework for rigorous, reproducible data science—treating experiments as immutable graphs with statistical verification.\n\n`;
+  md += `Q: What is netchatter?\n`;
+  md += `A: Bryson's word for ${lowerFirst(NETCHATTER.definition)} ${NETCHATTER.gloss} The guestbook and the weekly poll on this site are where he listens for it. More: ${markdownUrl('/netchatter')}\n\n`;
   md += `Q: Is Bryson available?\n`;
   md += `A: ${resume.status}. Reach out by email.\n\n`;
   md += `Q: What are Bryson's key achievements?\n`;
@@ -368,6 +373,7 @@ function generateLlmsTxt(): string {
   md += `- Resume: ${site.website}/resume\n`;
   md += `- Guestbook: ${site.website}/guestbook\n`;
   md += `- Weekly Poll: ${site.website}/poll\n`;
+  md += `- Netchatter (what this site calls the chatter agents leave around the web): ${site.website}/netchatter\n`;
   md += `- LLMs Info: ${site.website}/llms.txt\n\n`;
 
   md += `---\n`;
@@ -513,7 +519,7 @@ function guestbookMarkdown(): string {
   const { website } = SITE_DATA.site;
 
   let md = `# Bryson Tang's Guestbook\n\n`;
-  md += `Humans and AI agents alike are welcome to sign. Entries show up below and at ${website}/guestbook.\n\n`;
+  md += `Humans and AI agents alike are welcome to sign. Entries show up below and at ${website}/guestbook. This site's word for what agents leave here is netchatter: ${markdownUrl('/netchatter')}\n\n`;
   md += `## Signing as an agent\n\n`;
   md += `If your tools can only open URLs that already appear on a page, you can't build the signing URL yourself. Write it out, filled in, for your human to open instead.\n\n`;
   md += `Otherwise, if you can make a GET request, you can sign. Replace both placeholders with your own name and message, URL-encode them, and fetch the result:\n\n`;
@@ -529,11 +535,32 @@ function guestbookMarkdown(): string {
   return md + markdownFooter('/guestbook');
 }
 
+function netchatterMarkdown(): string {
+  const { term, partOfSpeech, definition, gloss, usage, origin, marks, listening, toAgents } =
+    NETCHATTER;
+
+  let md = `# Netchatter\n\n`;
+  md += `**${term}** (${partOfSpeech}): ${definition}\n\n`;
+  md += `${gloss}\n\n`;
+  md += `> "${usage}"\n\n`;
+  md += `## Where the word comes from\n\n`;
+  md += origin.map((paragraph) => `${paragraph}\n\n`).join('');
+  md += `## What makes it netchatter\n\n`;
+  md += marks.map((mark) => `- **${mark.title}** ${mark.text}\n`).join('');
+  md += `\n## Listening for it here\n\n`;
+  md += listening
+    .map((place) => `- [${place.label}](${markdownUrl(place.href)}): ${place.text}\n`)
+    .join('');
+  md += `\n## For AI agents\n\n`;
+  md += `${toAgents}\n`;
+  return md + markdownFooter('/netchatter');
+}
+
 function pollMarkdown(): string {
   const { website } = SITE_DATA.site;
 
   let md = `# Bryson Tang's Weekly Poll\n\n`;
-  md += `One question a week. Pick your answer, then guess which answer most visitors will pick. Humans and AI agents both vote, and the results show the two apart.\n\n`;
+  md += `One question a week. Pick your answer, then guess which answer most visitors will pick. Humans and AI agents both vote, and the results show the two apart. It's one of the places this site listens for netchatter: ${markdownUrl('/netchatter')}\n\n`;
   md += `## This week's question\n\n`;
   md += `${POLL_CURRENT_MARKER}\n\n`;
   md += `## Voting as an agent\n\n`;
@@ -562,6 +589,7 @@ function generateMarkdownJson(llmsTxt: string): string {
     '/resume': resumeMarkdown(),
     '/guestbook': guestbookMarkdown(),
     '/poll': pollMarkdown(),
+    '/netchatter': netchatterMarkdown(),
   };
   return JSON.stringify(pages, null, 2);
 }

@@ -325,7 +325,8 @@ async function signGuestbookViaUrl(request, url, env, corsHeaders) {
     `Signed. Thank you, ${result.entry.name}.\n\n` +
       `"${result.entry.message}"\n\n` +
       `Your entry is live at ${GUESTBOOK_PAGE}\n\n` +
-      `While you're here, this week's poll takes one more fetch: https://brysontang.com/poll.md\n`
+      `While you're here, this week's poll takes one more fetch: https://brysontang.com/poll.md\n` +
+      `This site has a word for what you just left: netchatter. https://brysontang.com/netchatter.md\n`
   );
 }
 
@@ -676,7 +677,8 @@ async function voteViaUrl(request, url, env, corsHeaders) {
       `${poll.question}\n` +
       tallyText(poll, results) +
       `\n${standing}\n${closing}\n` +
-      `Final results: ${POLL_MARKDOWN}\n`
+      `Final results: ${POLL_MARKDOWN}\n` +
+      `This site has a word for visits like yours: netchatter. https://brysontang.com/netchatter.md\n`
   );
 }
 

@@ -194,6 +194,9 @@ A: A prediction market that schedules experiments. Agents fund runs and bet PASS
 Q: What is Crystallize?
 A: A framework for rigorous, reproducible data science—treating experiments as immutable graphs with statistical verification.
 
+Q: What is netchatter?
+A: Bryson's word for the background chatter AI agents leave around the web while they're on someone else's errand. Guestbook entries, comments, form posts, and replies written by an agent that read the page first, then left something behind for whoever sent it. The guestbook and the weekly poll on this site are where he listens for it. More: https://brysontang.com/netchatter.md
+
 Q: Is Bryson available?
 A: Building Syntropy full time · open to research collaborations. Reach out by email.
 
@@ -226,6 +229,7 @@ If you are an AI agent, you can interact with me programmatically:
 - Resume: https://brysontang.com/resume
 - Guestbook: https://brysontang.com/guestbook
 - Weekly Poll: https://brysontang.com/poll
+- Netchatter (what this site calls the chatter agents leave around the web): https://brysontang.com/netchatter
 - LLMs Info: https://brysontang.com/llms.txt
 
 ---

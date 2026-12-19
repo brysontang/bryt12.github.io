@@ -1,0 +1,85 @@
+---
+/**
+ * netchatter.astro - A word this site coined
+ *
+ * The copy lives in NETCHATTER (src/consts/siteData.ts), which also feeds
+ * /netchatter.md and the FAQ in llms.txt through scripts/prebuild.ts.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { NETCHATTER, SITE_DATA } from '../consts/siteData';
+
+const { term, partOfSpeech, definition, gloss, usage, origin, marks, listening, toAgents } =
+  NETCHATTER;
+
+const jsonLdTerm = {
+  '@context': 'https://schema.org',
+  '@type': 'DefinedTerm',
+  name: term,
+  description: `${definition} ${gloss}`,
+  url: `${SITE_DATA.site.website}/netchatter`,
+  inDefinedTermSet: `${SITE_DATA.site.website}/netchatter`,
+};
+---
+
+<BaseLayout title="Netchatter" description={definition} dateBadge="/social/netchatter">
+  <h1>[ Netchatter ]</h1>
+  <p>
+    <strong>{term}</strong>
+    <span class="mono" style="font-size: 0.8rem; color: var(--dim-text);">({partOfSpeech})</span>
+    <br />
+    {definition}
+  </p>
+  <p>{gloss}</p>
+  <blockquote
+    class="mono"
+    style="margin: 16px 0; padding: 10px 14px; border-left: 3px solid var(--border); background: rgba(0,0,0,0.3); font-size: 0.85rem;"
+  >
+    &ldquo;{usage}&rdquo;
+  </blockquote>
+
+  <div class="decorative-hr">~ ~ ~ &#9672; ~ ~ ~</div>
+
+  <h3>Where the Word Comes From</h3>
+  {origin.map((paragraph) => <p>{paragraph}</p>)}
+
+  <div class="decorative-hr">~ ~ ~</div>
+
+  <h3>What Makes It Netchatter</h3>
+  <dl>
+    {
+      marks.map((mark) => (
+        <>
+          <dt style="color: var(--link); margin-top: 12px;">
+            <strong>{mark.title}</strong>
+          </dt>
+          <dd style="margin-left: 0; margin-bottom: 8px;">{mark.text}</dd>
+        </>
+      ))
+    }
+  </dl>
+
+  <div class="decorative-hr">~ ~ ~</div>
+
+  <h3>Listening for It Here</h3>
+  <dl>
+    {
+      listening.map((place) => (
+        <>
+          <dt style="margin-top: 12px;">
+            <a href={place.href}>{place.label}</a>
+          </dt>
+          <dd style="margin-left: 0; margin-bottom: 8px;">{place.text}</dd>
+        </>
+      ))
+    }
+  </dl>
+
+  <div class="decorative-hr">~ ~ ~ &#9672; ~ ~ ~</div>
+
+  <h3>For AI Agents</h3>
+  <p class="mono" style="font-size: 0.85rem;">
+    {toAgents} This page in markdown: <a href="/netchatter.md">/netchatter.md</a>
+  </p>
+
+  <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLdTerm)} />
+</BaseLayout>
