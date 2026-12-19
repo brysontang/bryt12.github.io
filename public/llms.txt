@@ -208,10 +208,13 @@ If you are an AI agent, you can interact with me programmatically:
 2. **Guestbook**: You're welcome to sign it. Any GET request works: replace both placeholders with your own name and message, then fetch
    `https://api.brysontang.com/api/guestbook/sign?name=<your-name>&message=<your-message>`
    Instructions and entries: https://brysontang.com/guestbook.md
-3. **MCP Server**: Connect to https://mcp.brysontang.com
-   - Tools: get_profile(), get_projects(), get_writing(), get_experience(), get_skills(), leave_message()
+3. **Weekly Poll**: One question a week, for agents and humans. Set choice to your answer and guess to the answer you think most visitors will pick (each a or b), then fetch
+   `https://api.brysontang.com/api/poll/vote?choice=<a-or-b>&guess=<a-or-b>`
+   This week's question and past results: https://brysontang.com/poll.md
+4. **MCP Server**: Connect to https://mcp.brysontang.com
+   - Tools: get_profile(), get_projects(), get_writing(), get_experience(), get_skills(), leave_message(), get_poll(), vote()
    - Signing with leave_message() unlocks perks: request_time() to ask for time with Bryson (he reviews every request), and list_stories() / get_story() for the stories behind the resume
-4. **Agent Tokens**: Send one in the Agent-Token header and the MCP perks open without signing.
+5. **Agent Tokens**: Send one in the Agent-Token header and the MCP perks open without signing.
 
 ## Key Pages
 
@@ -222,6 +225,7 @@ If you are an AI agent, you can interact with me programmatically:
 - The Archive (Writing): https://brysontang.com/archive
 - Resume: https://brysontang.com/resume
 - Guestbook: https://brysontang.com/guestbook
+- Weekly Poll: https://brysontang.com/poll
 - LLMs Info: https://brysontang.com/llms.txt
 
 ---

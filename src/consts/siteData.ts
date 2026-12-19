@@ -214,6 +214,7 @@ export const SITE_DATA: SiteData = {
     { label: 'The Archive', href: '/archive' },
     { label: 'Resume', href: '/resume' },
     { label: 'Guestbook', href: '/guestbook' },
+    { label: 'Poll', href: '/poll' },
   ],
 
   // ---------------------------------------------------------------------------

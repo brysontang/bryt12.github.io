@@ -67,3 +67,33 @@ CREATE TABLE IF NOT EXISTS token_visits (
 
 -- For the per-IP hourly cap on rows
 CREATE INDEX IF NOT EXISTS idx_token_visits_ip ON token_visits(ip_hash, created_at);
+
+-- The weekly poll (brysontang.com/poll). Questions are loaded ahead of time with
+-- `npm run poll` and live only here; the API serves one once starts_at has passed.
+CREATE TABLE IF NOT EXISTS polls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  question TEXT NOT NULL,
+  choice_a TEXT NOT NULL,
+  choice_b TEXT NOT NULL,
+  starts_at TEXT NOT NULL UNIQUE, -- open from here until the next poll starts
+  created_at TEXT NOT NULL
+);
+
+-- One vote per IP per poll. Only tallies are ever returned publicly.
+CREATE TABLE IF NOT EXISTS poll_votes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  poll_id INTEGER NOT NULL,
+  choice TEXT NOT NULL, -- a | b
+  guess TEXT NOT NULL, -- a | b: the answer they expect most visitors to pick
+  bot INTEGER NOT NULL, -- 1 = agent: voted by URL or MCP, or ticked "I'm a bot"
+  ip_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  -- Who voted, as far as the request says (same fields as the guestbook)
+  via TEXT, -- url | form | json | mcp
+  user_agent TEXT,
+  asn INTEGER,
+  as_org TEXT,
+  country TEXT,
+  agent_token TEXT,
+  UNIQUE (poll_id, ip_hash)
+);

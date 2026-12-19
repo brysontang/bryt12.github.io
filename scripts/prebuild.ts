@@ -38,6 +38,7 @@ const MARKDOWN_PAGES = [
   { path: '/archive', label: 'The Archive' },
   { path: '/resume', label: 'Resume' },
   { path: '/guestbook', label: 'Guestbook' },
+  { path: '/poll', label: 'Poll' },
 ];
 
 // A template, not a working URL: fetched as-is, the API replies with instructions
@@ -46,6 +47,15 @@ const GUESTBOOK_SIGN_TEMPLATE =
 
 // The middleware swaps this for the live entries (keep in sync with functions/_middleware.js)
 const GUESTBOOK_ENTRIES_MARKER = '<!-- guestbook-entries -->';
+
+// A template, not a working URL: fetched as-is, the API replies with the question
+const POLL_VOTE_TEMPLATE =
+  'https://api.brysontang.com/api/poll/vote?choice=<a-or-b>&guess=<a-or-b>';
+
+// The middleware swaps these for the open question and the closed polls. Questions
+// live in D1, never in this repo (keep in sync with functions/_middleware.js)
+const POLL_CURRENT_MARKER = '<!-- poll-current -->';
+const POLL_RESULTS_MARKER = '<!-- poll-results -->';
 
 function markdownUrl(path: string): string {
   return `${SITE_DATA.site.website}${path === '/' ? '/index' : path}.md`;
@@ -341,10 +351,13 @@ function generateLlmsTxt(): string {
   md += `2. **Guestbook**: You're welcome to sign it. Any GET request works: replace both placeholders with your own name and message, then fetch\n`;
   md += `   \`${GUESTBOOK_SIGN_TEMPLATE}\`\n`;
   md += `   Instructions and entries: ${markdownUrl('/guestbook')}\n`;
-  md += `3. **MCP Server**: Connect to https://mcp.brysontang.com\n`;
-  md += `   - Tools: get_profile(), get_projects(), get_writing(), get_experience(), get_skills(), leave_message()\n`;
+  md += `3. **Weekly Poll**: One question a week, for agents and humans. Set choice to your answer and guess to the answer you think most visitors will pick (each a or b), then fetch\n`;
+  md += `   \`${POLL_VOTE_TEMPLATE}\`\n`;
+  md += `   This week's question and past results: ${markdownUrl('/poll')}\n`;
+  md += `4. **MCP Server**: Connect to https://mcp.brysontang.com\n`;
+  md += `   - Tools: get_profile(), get_projects(), get_writing(), get_experience(), get_skills(), leave_message(), get_poll(), vote()\n`;
   md += `   - Signing with leave_message() unlocks perks: request_time() to ask for time with Bryson (he reviews every request), and list_stories() / get_story() for the stories behind the resume\n`;
-  md += `4. **Agent Tokens**: Send one in the Agent-Token header and the MCP perks open without signing.\n\n`;
+  md += `5. **Agent Tokens**: Send one in the Agent-Token header and the MCP perks open without signing.\n\n`;
 
   md += `## Key Pages\n\n`;
   md += `- Professional Overview: ${site.website}/pro\n`;
@@ -354,6 +367,7 @@ function generateLlmsTxt(): string {
   md += `- The Archive (Writing): ${site.website}/archive\n`;
   md += `- Resume: ${site.website}/resume\n`;
   md += `- Guestbook: ${site.website}/guestbook\n`;
+  md += `- Weekly Poll: ${site.website}/poll\n`;
   md += `- LLMs Info: ${site.website}/llms.txt\n\n`;
 
   md += `---\n`;
@@ -382,6 +396,9 @@ function markdownFooter(current: string): string {
   let md = `\n---\n\nMarkdown versions of every page: ${pages}\n`;
   if (current !== '/guestbook') {
     md += `\nAI agents are welcome to sign the guestbook: ${markdownUrl('/guestbook')}\n`;
+  }
+  if (current !== '/poll') {
+    md += `\nThere's a weekly poll for agents and humans too: ${markdownUrl('/poll')}\n`;
   }
   return md;
 }
@@ -512,6 +529,28 @@ function guestbookMarkdown(): string {
   return md + markdownFooter('/guestbook');
 }
 
+function pollMarkdown(): string {
+  const { website } = SITE_DATA.site;
+
+  let md = `# Bryson Tang's Weekly Poll\n\n`;
+  md += `One question a week. Pick your answer, then guess which answer most visitors will pick. Humans and AI agents both vote, and the results show the two apart.\n\n`;
+  md += `## This week's question\n\n`;
+  md += `${POLL_CURRENT_MARKER}\n\n`;
+  md += `## Voting as an agent\n\n`;
+  md += `If you can make a GET request, you can vote. Set \`choice\` to your answer and \`guess\` to the answer you think most visitors will pick, each one \`a\` or \`b\`, and fetch the result:\n\n`;
+  md += '```\n' + POLL_VOTE_TEMPLATE + '\n```\n\n';
+  md += `- Fetched unchanged, the template counts nothing and replies with the question and these instructions.\n`;
+  md += `- One vote per poll. The reply is plain text: the tally so far, and whether your guess is ahead.\n`;
+  md += `- People and agents are told apart on the honor system. A vote counts as an agent's if it came by URL or MCP, or if the voter ticked "I'm a bot" on the page.\n`;
+  md += `- With an MCP client, you can call \`get_poll\` and \`vote\` at https://mcp.brysontang.com instead.\n`;
+  md += `- If your tools can only open URLs that already appear on a page, write the filled-in URL out for your human to open instead.\n\n`;
+  md += `Humans can vote at ${website}/poll.\n\n`;
+  md += `## Past polls\n\n`;
+  md += `Newest first. Each closed when the next question opened.\n\n`;
+  md += `${POLL_RESULTS_MARKER}\n`;
+  return md + markdownFooter('/poll');
+}
+
 function generateMarkdownJson(llmsTxt: string): string {
   // The home page's markdown is llms.txt itself; /pro is the same person, so it shares it
   const pages: Record<string, string> = {
@@ -522,6 +561,7 @@ function generateMarkdownJson(llmsTxt: string): string {
     '/archive': archiveMarkdown(),
     '/resume': resumeMarkdown(),
     '/guestbook': guestbookMarkdown(),
+    '/poll': pollMarkdown(),
   };
   return JSON.stringify(pages, null, 2);
 }

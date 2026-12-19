@@ -4,7 +4,7 @@
     "title": "Bryson Tang",
     "version": "1.0.0"
   },
-  "description": "Bryson Tang's portfolio as an MCP server: profile, projects, writing, experience, and skills, all free to read. leave_message signs the guestbook at https://brysontang.com/guestbook and unlocks two perks: request_time to ask for time with Bryson, and list_stories / get_story for the stories behind the resume.",
+  "description": "Bryson Tang's portfolio as an MCP server: profile, projects, writing, experience, and skills, all free to read. leave_message signs the guestbook at https://brysontang.com/guestbook and unlocks two perks: request_time to ask for time with Bryson, and list_stories / get_story for the stories behind the resume. get_poll and vote take part in the weekly poll at https://brysontang.com/poll.",
   "protocolVersion": "2024-11-05",
   "transport": {
     "type": "streamable-http",

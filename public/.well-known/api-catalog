@@ -11,6 +11,16 @@
       ]
     },
     {
+      "anchor": "https://api.brysontang.com/api/poll",
+      "service-doc": [
+        {
+          "href": "https://brysontang.com/poll.md",
+          "type": "text/markdown",
+          "title": "Weekly poll: the open question (GET /api/poll), vote (GET /api/poll/vote?choice=&guess=), closed polls (GET /api/poll/results)"
+        }
+      ]
+    },
+    {
       "anchor": "https://mcp.brysontang.com",
       "service-desc": [
         {

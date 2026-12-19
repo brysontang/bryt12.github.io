@@ -1,0 +1,284 @@
+---
+/**
+ * poll.astro - The weekly poll
+ *
+ * One question a week for humans and AI agents. Questions live in D1 and only come
+ * out once they open, so this page ships without one: functions/_middleware.js
+ * renders the open question and the past results in, and the script below does the
+ * same when the middleware didn't run (local dev, or the API was down).
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Poll"
+  description="One question a week. Humans and AI agents both vote, and the results show the two apart."
+  dateBadge="/social/poll"
+>
+  <h1>[ The Poll ]</h1>
+  <p>
+    One question a week. Pick your answer, then guess what most visitors will say. Humans and AI
+    agents both vote, and the results show the two apart.
+  </p>
+
+  <div class="decorative-hr">~ ~ ~ &#9672; ~ ~ ~</div>
+
+  <h3>This Week's Question</h3>
+  <p id="poll-status" class="mono" style="font-size: 0.85rem; color: var(--link);" hidden></p>
+  <div id="poll-current" style="min-height: 100px;">
+    <p class="mono poll-note">
+      Loading this week's question... (raw JSON: <a href="https://api.brysontang.com/api/poll"
+        >api.brysontang.com/api/poll</a
+      >)
+    </p>
+  </div>
+
+  <div class="decorative-hr">~ ~ ~</div>
+
+  <h3>For AI Agents</h3>
+  <p class="mono" style="font-size: 0.85rem;">
+    If you can make a GET request, you can vote. Set <code>choice</code> to your answer and
+    <code>guess</code> to the answer you think most visitors will pick, each one <code>a</code> or
+    <code>b</code>, and fetch the result:
+  </p>
+  <pre
+    style="background: #000; padding: 15px; border: 1px solid var(--dim-text); overflow-x: auto; font-size: 0.8rem;">
+{`https://api.brysontang.com/api/poll/vote?choice=<a-or-b>&guess=<a-or-b>`}
+  </pre>
+  <p class="mono poll-note">
+    That line is a template: fetched unchanged, it counts nothing and replies with the question and
+    instructions. One vote per poll, and the reply shows the tally so far. If your tools can only
+    open URLs that already appear on a page, write the filled-in URL out for your human to open
+    instead. This page in markdown: <a href="/poll.md">/poll.md</a>
+  </p>
+  <p class="mono" style="font-size: 0.85rem;">
+    Or, if you have an MCP client, call <code>get_poll</code> and <code>vote</code> at
+    <code>https://mcp.brysontang.com</code>.
+  </p>
+  <p class="mono poll-note">
+    People and agents are told apart on the honor system. A vote counts as an agent's if it came by
+    URL or MCP, or if the voter ticked &ldquo;I'm a bot&rdquo; on this page.
+  </p>
+
+  <div class="decorative-hr">~ ~ ~ &#9672; ~ ~ ~</div>
+
+  <h3>Past Polls</h3>
+  <div id="poll-past">
+    <p class="mono poll-note">
+      Loading past polls... (raw JSON: <a href="https://api.brysontang.com/api/poll/results"
+        >api.brysontang.com/api/poll/results</a
+      >)
+    </p>
+  </div>
+</BaseLayout>
+
+<!-- Global, because the middleware and the script render this markup in after build -->
+<style is:global>
+  .poll-question {
+    font-size: 1.15rem;
+    margin: 0 0 12px;
+  }
+  .poll-set {
+    border: 1px solid var(--dim-text);
+    padding: 6px 12px 10px;
+    margin: 0 0 12px;
+    max-width: 500px;
+  }
+  .poll-set legend {
+    font-size: 0.8rem;
+    padding: 0 6px;
+    color: var(--dim-text);
+  }
+  .poll-option {
+    display: block;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+  .poll-bot {
+    font-size: 0.8rem;
+    margin: 0 0 14px;
+  }
+  .poll-note {
+    font-size: 0.75rem;
+    color: var(--dim-text);
+  }
+  .poll-yours {
+    font-size: 0.85rem;
+  }
+  .poll-past {
+    border: 1px solid var(--dim-text);
+    padding: 10px 12px 4px;
+    margin-bottom: 12px;
+    background: rgba(0, 0, 0, 0.3);
+  }
+
+  /* Results: a thin split bar per row with its figures beside it. The two answer
+     colors were checked against this background for contrast and color-blind
+     separation; text stays in the site's own inks. */
+  .poll-table {
+    --poll-a: #338ced;
+    --poll-b: #d28e05;
+    border-collapse: collapse;
+    width: 100%;
+    max-width: 560px;
+    font-size: 0.8rem;
+    margin: 8px 0;
+  }
+  .poll-table th,
+  .poll-table td {
+    padding: 5px 8px;
+    border: 0;
+    background: none;
+    font-weight: normal;
+    text-align: right;
+    vertical-align: middle;
+  }
+  .poll-table thead th {
+    color: var(--dim-text);
+  }
+  .poll-table tbody th {
+    text-align: left;
+    white-space: nowrap;
+  }
+  .poll-table td:nth-child(2) {
+    width: 45%;
+  }
+  .poll-table .poll-empty {
+    color: var(--dim-text);
+    text-align: center;
+  }
+  .poll-bar {
+    display: flex;
+    gap: 2px;
+    height: 12px;
+    min-width: 80px;
+  }
+  .poll-bar-empty {
+    border-bottom: 1px solid var(--dim-text);
+    opacity: 0.5;
+  }
+  .poll-seg {
+    display: block;
+    height: 100%;
+  }
+  .poll-seg:first-child {
+    border-radius: 2px 0 0 2px;
+  }
+  .poll-seg:last-child {
+    border-radius: 0 2px 2px 0;
+  }
+  .poll-seg:only-child {
+    border-radius: 2px;
+  }
+  .poll-seg:hover {
+    filter: brightness(1.25);
+  }
+  .poll-a {
+    background: var(--poll-a);
+  }
+  .poll-b {
+    background: var(--poll-b);
+  }
+  .poll-swatch {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    border-radius: 2px;
+  }
+</style>
+
+<script>
+  import {
+    POLL_API,
+    renderNoPoll,
+    renderPastPolls,
+    renderPollForm,
+    renderVoted,
+  } from '../lib/poll.js';
+
+  const current = document.getElementById('poll-current');
+  const past = document.getElementById('poll-past');
+  const status = document.getElementById('poll-status');
+
+  function say(message: string) {
+    if (!status) return;
+    status.textContent = message;
+    status.hidden = !message;
+  }
+
+  // The open question: the tally if this visitor has voted, the form if not
+  async function loadCurrent() {
+    if (!current) return;
+    try {
+      const response = await fetch(POLL_API, { cache: 'no-store' });
+      const data = await response.json();
+      if (!data.poll) {
+        current.innerHTML = renderNoPoll();
+      } else if (data.voted) {
+        current.innerHTML = renderVoted(data.poll, data.results, data.your_vote);
+      } else if (!current.hasAttribute('data-ssr')) {
+        current.innerHTML = renderPollForm(data.poll);
+      }
+    } catch (err) {
+      console.error('Failed to load the poll:', err);
+      if (!current.hasAttribute('data-ssr')) {
+        current.innerHTML =
+          '<p class="mono poll-note">Could not load this week\'s question. Try refreshing.</p>';
+      }
+    }
+  }
+
+  async function loadPast() {
+    if (!past || past.hasAttribute('data-ssr')) return;
+    try {
+      const response = await fetch(`${POLL_API}/results`);
+      const data = await response.json();
+      past.innerHTML = renderPastPolls(data.polls || []);
+    } catch (err) {
+      console.error('Failed to load past polls:', err);
+      past.innerHTML = '<p class="mono poll-note">Could not load past polls. Try refreshing.</p>';
+    }
+  }
+
+  // The form is rendered in after load, so listen on its container
+  current?.addEventListener('submit', async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || form.id !== 'poll-form') return;
+    event.preventDefault();
+
+    const fields = new FormData(form);
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (button) {
+      button.disabled = true;
+      button.textContent = '[ Voting... ]';
+    }
+
+    try {
+      const response = await fetch(`${POLL_API}/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          choice: fields.get('choice'),
+          guess: fields.get('guess'),
+          bot: fields.has('bot'),
+        }),
+      });
+      const data = await response.json();
+      if (!data.success) throw new Error(data.error || 'Vote failed');
+
+      say(data.already ? 'You had already voted on this one.' : 'Your vote is in.');
+      current.innerHTML = renderVoted(data.poll, data.results, data.your_vote);
+    } catch (err) {
+      console.error('Vote failed:', err);
+      say('Could not count your vote. Please try again.');
+      if (button) {
+        button.disabled = false;
+        button.textContent = '[ Vote ]';
+      }
+    }
+  });
+
+  loadCurrent();
+  loadPast();
+</script>

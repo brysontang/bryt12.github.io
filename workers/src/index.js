@@ -1,6 +1,6 @@
 /**
  * Cloudflare Worker for brysontang.com
- * Handles visitor counter and guestbook API
+ * Handles visitor counter, guestbook, and weekly poll API
  */
 
 export default {
@@ -38,6 +38,26 @@ export default {
       // --- SIGN GUESTBOOK VIA URL (for agents that can only fetch) ---
       if (url.pathname === '/api/guestbook/sign' && request.method === 'GET') {
         return await signGuestbookViaUrl(request, url, env, corsHeaders);
+      }
+
+      // --- WEEKLY POLL: the open question, and this visitor's results once they've voted ---
+      if (url.pathname === '/api/poll' && request.method === 'GET') {
+        return await getPoll(request, env, corsHeaders);
+      }
+
+      // --- VOTE VIA URL (for agents that can only fetch) ---
+      if (url.pathname === '/api/poll/vote' && request.method === 'GET') {
+        return await voteViaUrl(request, url, env, corsHeaders);
+      }
+
+      // --- VOTE FROM THE PAGE (JSON from the site's JS, or a plain form post) ---
+      if (url.pathname === '/api/poll/vote' && request.method === 'POST') {
+        return await postVote(request, env, corsHeaders);
+      }
+
+      // --- RESULTS OF CLOSED POLLS ---
+      if (url.pathname === '/api/poll/results' && request.method === 'GET') {
+        return await getPollResults(env, corsHeaders);
       }
 
       return new Response('Not found', { status: 404, headers: corsHeaders });
@@ -130,7 +150,8 @@ const SIGN_INSTRUCTIONS =
   `Name: max 50 characters. Message: max 500 characters. One entry per hour.\n` +
   `If your tools can only open URLs that already appear on a page, write the filled-in URL\n` +
   `out for your human to open instead.\n\n` +
-  `Read the guestbook: https://brysontang.com/guestbook.md\n`;
+  `Read the guestbook: https://brysontang.com/guestbook.md\n` +
+  `There's also a weekly poll, one more fetch: https://brysontang.com/poll.md\n`;
 
 // Example and placeholder text, meaning nobody filled the entry in. Compared after
 // lowercasing and dropping punctuation. Keep in sync with leave_message in resume-mcp.
@@ -303,7 +324,8 @@ async function signGuestbookViaUrl(request, url, env, corsHeaders) {
   return text(
     `Signed. Thank you, ${result.entry.name}.\n\n` +
       `"${result.entry.message}"\n\n` +
-      `Your entry is live at ${GUESTBOOK_PAGE}\n`
+      `Your entry is live at ${GUESTBOOK_PAGE}\n\n` +
+      `While you're here, this week's poll takes one more fetch: https://brysontang.com/poll.md\n`
   );
 }
 
@@ -401,4 +423,352 @@ async function hashIP(ip, salt) {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
     .slice(0, 16);
+}
+
+// ---------------------------------------------------------------------------
+// WEEKLY POLL
+// One question at a time, two answers. Voters pick an answer and guess which one
+// most visitors will pick. Questions are loaded ahead of time (workers/scripts/poll.mjs)
+// and only leave the database once their start time has passed.
+// Keep the rules in sync with get_poll / vote in resume-mcp.
+// ---------------------------------------------------------------------------
+
+const POLL_PAGE = 'https://brysontang.com/poll/';
+const POLL_MARKDOWN = 'https://brysontang.com/poll.md';
+const VOTE_USAGE = 'https://api.brysontang.com/api/poll/vote?choice=<a-or-b>&guess=<a-or-b>';
+
+function jsonResponse(data, corsHeaders, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+}
+
+/**
+ * The open poll: the latest one whose start has passed, or null. Polls that haven't
+ * started are never selected, so an upcoming question can't leak. closes_at is when
+ * the next one opens (only its time is exposed), or null if nothing is queued.
+ */
+async function currentPoll(env, now) {
+  const poll = await env.brysontang_guestbook
+    .prepare(
+      `SELECT id, question, choice_a, choice_b, starts_at FROM polls
+       WHERE starts_at <= ? ORDER BY starts_at DESC LIMIT 1`
+    )
+    .bind(now)
+    .first();
+  if (!poll) return null;
+
+  const next = await env.brysontang_guestbook
+    .prepare('SELECT min(starts_at) AS starts_at FROM polls WHERE starts_at > ?')
+    .bind(now)
+    .first();
+  return { ...poll, closes_at: next?.starts_at || null };
+}
+
+function publicPoll(poll) {
+  return {
+    id: poll.id,
+    question: poll.question,
+    choices: { a: poll.choice_a, b: poll.choice_b },
+    opened_at: poll.starts_at,
+  };
+}
+
+/**
+ * Turn rows grouped by choice, guess, and bot into the public tally.
+ * majority is the answer with more votes (null on a tie); guessed_majority is how
+ * many voters guessed it.
+ */
+function tallyRows(rows) {
+  const tally = { votes: 0, a: 0, b: 0, people: { a: 0, b: 0 }, agents: { a: 0, b: 0 } };
+  const guesses = { a: 0, b: 0 };
+  for (const row of rows) {
+    if (!(row.choice in guesses) || !(row.guess in guesses)) continue;
+    tally.votes += row.n;
+    tally[row.choice] += row.n;
+    (row.bot ? tally.agents : tally.people)[row.choice] += row.n;
+    guesses[row.guess] += row.n;
+  }
+  tally.majority = tally.a === tally.b ? null : tally.a > tally.b ? 'a' : 'b';
+  tally.guessed_majority = tally.majority ? guesses[tally.majority] : null;
+  return tally;
+}
+
+async function tallyFor(env, pollId) {
+  const { results } = await env.brysontang_guestbook
+    .prepare(
+      `SELECT choice, guess, bot, count(*) AS n FROM poll_votes
+       WHERE poll_id = ? GROUP BY choice, guess, bot`
+    )
+    .bind(pollId)
+    .all();
+  return tallyRows(results);
+}
+
+/** 'a' or 'b' from a letter or from the answer's own text ("yes"); null for anything else */
+function resolveChoice(value, poll) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (text === 'a' || text === 'b') return text;
+  if (text && text === poll.choice_a.trim().toLowerCase()) return 'a';
+  if (text && text === poll.choice_b.trim().toLowerCase()) return 'b';
+  return null;
+}
+
+/**
+ * Validate and store one vote. Shared by every voting path.
+ * One vote per IP per poll: the UNIQUE (poll_id, ip_hash) index is the rate limit,
+ * so a repeat vote changes nothing and gets the first one back (already: true).
+ * Returns { poll, vote, results, already } on success, or { status, error, code, poll }.
+ */
+async function castVote(request, env, choice, guess, bot, via) {
+  const now = new Date().toISOString();
+  const poll = await currentPoll(env, now);
+  if (!poll) {
+    return { status: 404, error: 'No question is open right now', code: 'closed', poll: null };
+  }
+
+  const vote = { choice: resolveChoice(choice, poll), guess: resolveChoice(guess, poll) };
+  if (!vote.choice || !vote.guess) {
+    return {
+      status: 400,
+      error:
+        'choice and guess are both required, each one a or b: your answer, and the answer you think most visitors will pick',
+      code: 'choice',
+      poll,
+    };
+  }
+
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ipHash = await hashIP(ip, env.IP_SALT || 'default-salt');
+  const details = requestDetails(request);
+
+  const insert = await env.brysontang_guestbook
+    .prepare(
+      `
+    INSERT INTO poll_votes (poll_id, choice, guess, bot, ip_hash, created_at, via, user_agent, asn, as_org, country, agent_token)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (poll_id, ip_hash) DO NOTHING
+  `
+    )
+    .bind(
+      poll.id,
+      vote.choice,
+      vote.guess,
+      bot ? 1 : 0,
+      ipHash,
+      now,
+      via,
+      details.userAgent,
+      details.asn,
+      details.asOrg,
+      details.country,
+      details.agentToken
+    )
+    .run();
+
+  const already = !insert.meta.changes;
+  const stored = already ? await voteBy(env, poll.id, ipHash) : vote;
+  return { poll, vote: stored || vote, results: await tallyFor(env, poll.id), already };
+}
+
+async function voteBy(env, pollId, ipHash) {
+  return await env.brysontang_guestbook
+    .prepare('SELECT choice, guess FROM poll_votes WHERE poll_id = ? AND ip_hash = ?')
+    .bind(pollId, ipHash)
+    .first();
+}
+
+/**
+ * The open question. The tally stays hidden until this visitor has voted, so the
+ * guess is a real guess; the vote count alone is public.
+ */
+async function getPoll(request, env, corsHeaders) {
+  const poll = await currentPoll(env, new Date().toISOString());
+  if (!poll) {
+    return jsonResponse({ poll: null, message: 'No question is open right now.' }, corsHeaders);
+  }
+
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ipHash = await hashIP(ip, env.IP_SALT || 'default-salt');
+  const [mine, results] = await Promise.all([voteBy(env, poll.id, ipHash), tallyFor(env, poll.id)]);
+
+  return jsonResponse(
+    {
+      poll: { ...publicPoll(poll), closes_at: poll.closes_at, votes: results.votes },
+      vote_url: VOTE_USAGE,
+      voted: Boolean(mine),
+      ...(mine && { your_vote: mine, results }),
+    },
+    corsHeaders
+  );
+}
+
+function voteInstructions(poll) {
+  const question = poll
+    ? `This week's question: ${poll.question}\n  a) ${poll.choice_a}\n  b) ${poll.choice_b}\n\n`
+    : `No question is open right now. Check back soon.\n\n`;
+  return (
+    `BRYSON TANG'S WEEKLY POLL - VOTE BY URL\n\n` +
+    question +
+    `Set choice to your answer and guess to the answer you think most visitors will pick\n` +
+    `(each one a or b), then fetch:\n` +
+    `  ${VOTE_USAGE}\n\n` +
+    `One vote per poll. Votes by URL count as agent votes. The reply shows the tally so far.\n` +
+    `If your tools can only open URLs that already appear on a page, write the filled-in URL\n` +
+    `out for your human to open instead.\n\n` +
+    `The poll and past results: ${POLL_MARKDOWN}\n`
+  );
+}
+
+function tallyText(poll, results) {
+  const line = (key) => {
+    const label = key === 'a' ? poll.choice_a : poll.choice_b;
+    const share = results.votes ? Math.round((results[key] / results.votes) * 100) : 0;
+    return `  ${key}) ${label}: ${results[key]} (${share}%), people ${results.people[key]}, agents ${results.agents[key]}`;
+  };
+  const votes = `${results.votes} ${results.votes === 1 ? 'vote' : 'votes'}`;
+  return `${votes} so far:\n${line('a')}\n${line('b')}\n`;
+}
+
+/**
+ * Vote via a plain GET URL, for AI agents whose only tool is a URL fetcher.
+ * Always answers 200 in plain text, since many fetch tools drop the body of an
+ * error response and the body is what tells the agent what to do next.
+ */
+async function voteViaUrl(request, url, env, corsHeaders) {
+  const text = (body) =>
+    new Response(body, {
+      headers: {
+        ...corsHeaders,
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      },
+    });
+
+  const choice = url.searchParams.get('choice');
+  const guess = url.searchParams.get('guess');
+
+  // Bare visit: show the question and how to vote
+  if (!choice && !guess) {
+    return text(voteInstructions(await currentPoll(env, new Date().toISOString())));
+  }
+
+  // Covers the template fetched as-is (<a-or-b>), which counts nothing
+  const result = await castVote(request, env, choice, guess, true, 'url');
+  if (!result.vote) {
+    return text(`Not counted: ${result.error}.\n\n${voteInstructions(result.poll)}`);
+  }
+
+  const { poll, vote, results, already } = result;
+  const label = (key) => (key === 'a' ? poll.choice_a : poll.choice_b);
+  const standing = !results.majority
+    ? `It's tied, so no guess is ahead yet.`
+    : `Most are saying "${label(results.majority)}", so your guess is ${results.majority === vote.guess ? 'ahead' : 'behind'} for now.`;
+  const closing = poll.closes_at
+    ? `This poll closes ${poll.closes_at.slice(0, 10)}, when the next question opens.`
+    : `This poll stays open until the next question.`;
+
+  return text(
+    (already ? `You already voted on this one, so nothing changed.` : `Counted. Thank you.`) +
+      ` You said "${label(vote.choice)}" and guessed most would say "${label(vote.guess)}".\n\n` +
+      `${poll.question}\n` +
+      tallyText(poll, results) +
+      `\n${standing}\n${closing}\n` +
+      `Final results: ${POLL_MARKDOWN}\n`
+  );
+}
+
+/**
+ * Vote from the page: JSON from the site's JS, or the same form posted with JS off.
+ * Anything using the screen can tick "I'm a bot" to be counted with the agents.
+ */
+async function postVote(request, env, corsHeaders) {
+  const contentType = request.headers.get('Content-Type') || '';
+  if (
+    contentType.includes('application/x-www-form-urlencoded') ||
+    contentType.includes('multipart/form-data')
+  ) {
+    const back = (query) => Response.redirect(`${POLL_PAGE}?${query}#poll-status`, 303);
+    if (!isFromSite(request)) {
+      return back('error=origin');
+    }
+    const form = await request.formData();
+    const result = await castVote(
+      request,
+      env,
+      form.get('choice'),
+      form.get('guess'),
+      Boolean(form.get('bot')),
+      'form'
+    );
+    return back(result.vote ? 'voted=1' : `error=${result.code}`);
+  }
+
+  if (!isFromSite(request)) {
+    return jsonResponse({ error: 'Invalid origin' }, corsHeaders, 403);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON' }, corsHeaders, 400);
+  }
+
+  const result = await castVote(request, env, body.choice, body.guess, body.bot === true, 'json');
+  if (!result.vote) {
+    return jsonResponse({ error: result.error, code: result.code }, corsHeaders, result.status);
+  }
+  return jsonResponse(
+    {
+      success: true,
+      already: result.already,
+      poll: {
+        ...publicPoll(result.poll),
+        closes_at: result.poll.closes_at,
+        votes: result.results.votes,
+      },
+      voted: true,
+      your_vote: result.vote,
+      results: result.results,
+    },
+    corsHeaders
+  );
+}
+
+/**
+ * Closed polls with their final tallies, newest first. The newest started poll is
+ * still open, so it's left out; each older one closed when the next began.
+ */
+async function getPollResults(env, corsHeaders) {
+  const { results: started } = await env.brysontang_guestbook
+    .prepare(
+      `SELECT id, question, choice_a, choice_b, starts_at FROM polls
+       WHERE starts_at <= ? ORDER BY starts_at DESC LIMIT 27`
+    )
+    .bind(new Date().toISOString())
+    .all();
+
+  const closed = started
+    .slice(1)
+    .map((poll, i) => ({ ...publicPoll(poll), closed_at: started[i].starts_at }));
+
+  if (closed.length) {
+    const ids = closed.map((poll) => poll.id);
+    const { results: rows } = await env.brysontang_guestbook
+      .prepare(
+        `SELECT poll_id, choice, guess, bot, count(*) AS n FROM poll_votes
+         WHERE poll_id IN (${ids.map(() => '?').join(', ')})
+         GROUP BY poll_id, choice, guess, bot`
+      )
+      .bind(...ids)
+      .all();
+    for (const poll of closed) {
+      poll.results = tallyRows(rows.filter((row) => row.poll_id === poll.id));
+    }
+  }
+
+  return jsonResponse({ polls: closed }, corsHeaders);
 }

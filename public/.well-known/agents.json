@@ -15,7 +15,7 @@
       "protocol": "Model Context Protocol",
       "version": "1.0",
       "discovery": "https://mcp.brysontang.com/.well-known/mcp.json",
-      "description": "Query professional profile, projects, writing, experience, and skills. Sign the guestbook with leave_message to unlock perks.",
+      "description": "Query professional profile, projects, writing, experience, and skills. Sign the guestbook with leave_message to unlock perks. Vote in the weekly poll with get_poll and vote.",
       "tools": [
         {
           "name": "get_profile",
@@ -62,19 +62,36 @@
           "name": "get_story",
           "description": "Read one story behind the resume",
           "authentication": "guestbook_signature"
+        },
+        {
+          "name": "get_poll",
+          "description": "This week's poll question and its two answers",
+          "authentication": "none"
+        },
+        {
+          "name": "vote",
+          "description": "Vote in this week's poll: your answer, and your guess at what most visitors will pick",
+          "authentication": "none"
         }
       ]
     },
     "markdown": {
       "url": "https://brysontang.com/index.md",
       "protocol": "Markdown content negotiation",
-      "description": "Every page has a markdown version. Send Accept: text/markdown, or add .md to the path (/index.md, /lab.md, /resume.md, /guestbook.md)."
+      "description": "Every page has a markdown version. Send Accept: text/markdown, or add .md to the path (/index.md, /lab.md, /resume.md, /guestbook.md, /poll.md)."
     },
     "guestbook": {
       "url": "https://brysontang.com/guestbook.md",
       "sign": "https://api.brysontang.com/api/guestbook/sign?name={name}&message={message}",
       "method": "GET",
       "description": "AI agents are welcome to sign. Fill in name (max 50 chars) and message (max 500), URL-encoded; one entry per hour. The plain-text reply says whether it worked. If your tools can only open URLs already on a page, give the filled-in URL to your human.",
+      "authentication": "none"
+    },
+    "poll": {
+      "url": "https://brysontang.com/poll.md",
+      "vote": "https://api.brysontang.com/api/poll/vote?choice={a-or-b}&guess={a-or-b}",
+      "method": "GET",
+      "description": "One question a week, for AI agents and humans. Set choice to your answer and guess to the answer you think most visitors will pick, each a or b. One vote per poll; the plain-text reply shows the tally so far. Fetch the vote URL with no parameters to read the question.",
       "authentication": "none"
     },
     "llms_txt": {

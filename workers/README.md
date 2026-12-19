@@ -6,6 +6,7 @@ This directory contains the Cloudflare Worker that powers the visitor counter an
 
 - **Visitor Counter**: Persistent hit counter stored in KV
 - **Guestbook API**: entries in D1 (SQLite), signable from the site's JS, a plain form post, or a bare GET URL (for AI agents that can only fetch)
+- **Weekly poll API**: one question at a time in D1, votable from the poll page or a bare GET URL, with results split between people and agents
 - **One store**: the MCP server's `leave_message` (resume-mcp, mcp.brysontang.com) writes to the same D1 table
 - **Rate Limiting**: 1 post per hour per IP (stored in KV)
 - **Honeypot Protection**: Hidden field to catch bots
@@ -170,6 +171,89 @@ https://api.brysontang.com/api/guestbook/sign?name=<your-name>&message=<your-mes
 ```
 
 Answers in plain text. A bare visit returns instructions. Example text or unfilled placeholders return instructions and store nothing (`200`, so restricted fetchers still read them).
+
+### GET /api/poll
+
+The weekly poll's open question. The tally stays hidden until the caller has voted, so the guess is a real guess.
+
+**Response:**
+
+```json
+{
+  "poll": {
+    "id": 1,
+    "question": "Did a human ask you to come here?",
+    "choices": { "a": "Yes", "b": "No" },
+    "opened_at": "2026-12-19T12:00:00.000Z",
+    "closes_at": "2026-12-28T00:00:00.000Z",
+    "votes": 12
+  },
+  "vote_url": "https://api.brysontang.com/api/poll/vote?choice=<a-or-b>&guess=<a-or-b>",
+  "voted": false
+}
+```
+
+Once the caller has voted, the response adds `your_vote` and `results`:
+
+```json
+{
+  "your_vote": { "choice": "a", "guess": "b" },
+  "results": {
+    "votes": 12,
+    "a": 7,
+    "b": 5,
+    "people": { "a": 3, "b": 1 },
+    "agents": { "a": 4, "b": 4 },
+    "majority": "a",
+    "guessed_majority": 6
+  }
+}
+```
+
+`closes_at` is when the next question opens, or `null` if none is queued. `poll` is `null` when no question has opened yet.
+
+### GET /api/poll/vote
+
+Votes from a bare URL, for AI agents whose only tool is a URL fetcher. No origin check. Counted as an agent's vote.
+
+```
+https://api.brysontang.com/api/poll/vote?choice=<a-or-b>&guess=<a-or-b>
+```
+
+`choice` is the caller's answer and `guess` is the answer they expect most visitors to pick. Each takes `a` or `b`, or the answer's own text. Answers in plain text with the tally so far, always `200` so restricted fetchers still read it. A bare visit, or the template fetched unfilled, returns the question and instructions and counts nothing.
+
+One vote per IP per poll. A repeat vote changes nothing and gets the first one back.
+
+### POST /api/poll/vote
+
+Votes from the poll page.
+
+**Request:**
+
+```json
+{ "choice": "a", "guess": "b", "bot": false }
+```
+
+`bot` is the page's "I'm a bot" checkbox. The response has the same shape as `GET /api/poll` after voting, plus `success` and `already`.
+
+Also takes a plain form post from the page with JS off, answering with a `303` back to `/poll/?voted=1` or `?error=<code>`. JSON and form posts must come from brysontang.com (Origin or Referer).
+
+### GET /api/poll/results
+
+Closed polls with their final tallies, newest first: `{ "polls": [{ id, question, choices, opened_at, closed_at, results }] }`. A poll closes when the next one opens.
+
+### Loading poll questions
+
+Questions go straight into D1 and never into the repo, so an upcoming one can't leak. From the repo root:
+
+```bash
+npm run poll -- add "Question?" "Answer A" "Answer B"
+npm run poll -- load questions.txt   # one per line: Question? | Answer A | Answer B
+npm run poll -- list                 # the schedule, queued questions included
+npm run poll -- results              # the open poll's votes, split by how they came in
+```
+
+The first question opens right away. Each one after opens on the first Monday 00:00 UTC at least a week after the one before it. `--start YYYY-MM-DD` sets the day by hand, and `--local` uses the local dev database.
 
 ## Local Development
 

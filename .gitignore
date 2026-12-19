@@ -28,6 +28,9 @@ pnpm-debug.log*
 public/data/
 functions/_generated/
 
+# Poll questions waiting to be loaded (they live in D1, never in this repo)
+questions*.txt
+
 # Cloudflare Workers (contains account/resource IDs)
 workers/wrangler.toml
 .wrangler/
